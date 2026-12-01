@@ -1,3 +1,4 @@
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -5,3 +6,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///./exlibris.db"
+    # Signs and verifies access tokens (HS256). Required: the app does not start without it.
+    # 32+ characters, since a short HMAC key can be brute-forced from any issued token.
+    # SecretStr keeps it out of reprs and logs.
+    jwt_secret: SecretStr = Field(min_length=32)
+    # Capped at a year: a larger value would overflow datetime when a token is issued.
+    access_token_expire_minutes: int = Field(default=30, gt=0, le=60 * 24 * 365)

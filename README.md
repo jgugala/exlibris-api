@@ -15,6 +15,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 uv run pre-commit install
+cp .env.example .env  # then set JWT_SECRET (the app does not start without it)
 uv run fastapi dev src/exlibris/main.py
 ```
 

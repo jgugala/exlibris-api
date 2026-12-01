@@ -1,11 +1,15 @@
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from exlibris.models import User
+from exlibris.services import users as users_service
 from exlibris.services.security import verify_password
 
 
@@ -82,3 +86,94 @@ def test_register_stores_verifiable_hash_not_plain_password(
 
     assert user.password_hash != "correct horse"
     assert verify_password("correct horse", user.password_hash)
+
+
+# POST /auth/token
+
+
+def test_login_returns_bearer_token(client: TestClient, register_user: Callable[..., Any]) -> None:
+    register_user()
+
+    response = client.post(
+        "/auth/token", data={"username": "ann@example.com", "password": "correct horse"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["token_type"] == "bearer"
+    assert isinstance(body["access_token"], str)
+
+
+def test_login_token_identifies_user_and_expires(
+    client: TestClient, register_user: Callable[..., Any], jwt_secret: str
+) -> None:
+    user = register_user()
+
+    response = client.post(
+        "/auth/token", data={"username": "ann@example.com", "password": "correct horse"}
+    )
+
+    claims = jwt.decode(response.json()["access_token"], jwt_secret, algorithms=["HS256"])
+    assert claims["sub"] == str(user["id"])
+    lifetime = claims["exp"] - datetime.now(UTC).timestamp()
+    assert 29 * 60 < lifetime <= 30 * 60
+
+
+def test_login_email_is_case_insensitive(
+    client: TestClient, register_user: Callable[..., Any]
+) -> None:
+    register_user()
+
+    response = client.post(
+        "/auth/token", data={"username": "Ann@Example.COM", "password": "correct horse"}
+    )
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("username", "password"),
+    [
+        pytest.param("ann@example.com", "wrong password", id="wrong-password"),
+        pytest.param("bob@example.com", "correct horse", id="unknown-email"),
+        pytest.param("not-an-email", "correct horse", id="invalid-email"),
+        pytest.param("ann@example.com", "x" * 129, id="password-too-long"),
+    ],
+)
+def test_login_bad_credentials_returns_401_with_one_message(
+    client: TestClient, register_user: Callable[..., Any], username: str, password: str
+) -> None:
+    register_user()
+
+    response = client.post("/auth/token", data={"username": username, "password": password})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Incorrect email or password"}
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_login_unknown_email_still_verifies_a_hash(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(users_service, "verify_dummy_password", calls.append)
+
+    client.post("/auth/token", data={"username": "bob@example.com", "password": "correct horse"})
+
+    assert calls == ["correct horse"]
+
+
+def test_login_json_body_returns_422(client: TestClient, register_user: Callable[..., Any]) -> None:
+    register_user()
+
+    response = client.post(
+        "/auth/token", json={"username": "ann@example.com", "password": "correct horse"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_openapi_declares_password_flow_for_swagger_authorize(client: TestClient) -> None:
+    schemes = client.get("/openapi.json").json()["components"]["securitySchemes"]
+
+    assert schemes["OAuth2PasswordBearer"]["flows"]["password"]["tokenUrl"] == "auth/token"

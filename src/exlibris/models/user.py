@@ -6,6 +6,9 @@ from exlibris.models.base import Base, TimestampMixin
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
+    # Without AUTOINCREMENT, SQLite reuses the id of the newest user after it is deleted,
+    # and a token issued to the deleted user (sub = id) would then log in as the new one.
+    __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # Stored lowercase (UserCreate normalizes it), so the UNIQUE constraint alone rejects

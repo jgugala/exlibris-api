@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field
 
@@ -35,3 +35,10 @@ class UserRead(BaseModel):
     email: str
     is_admin: bool
     created_at: datetime
+
+
+class Token(BaseModel):
+    """OAuth2 token response; Swagger's Authorize reads access_token and token_type."""
+
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
