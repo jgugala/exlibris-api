@@ -8,6 +8,8 @@ class User(TimestampMixin, Base):
     __tablename__ = "users"
     # Without AUTOINCREMENT, SQLite reuses the id of the newest user after it is deleted,
     # and a token issued to the deleted user (sub = id) would then log in as the new one.
+    # SQLite reflection does not see this option, so a batch migration that rebuilds
+    # the table must pass table_kwargs={"sqlite_autoincrement": True}.
     __table_args__ = {"sqlite_autoincrement": True}
 
     id: Mapped[int] = mapped_column(primary_key=True)

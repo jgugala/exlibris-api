@@ -16,6 +16,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run pre-commit install
 cp .env.example .env  # then set JWT_SECRET (the app does not start without it)
+uv run alembic upgrade head  # create or update the database schema
 uv run fastapi dev src/exlibris/main.py
 ```
 
@@ -28,3 +29,20 @@ uv run ruff check --fix . && uv run ruff format .
 uv run pytest
 uv run pre-commit run --all-files  # all pre-commit hooks on the whole repo
 ```
+
+## Database migrations
+
+[Alembic](https://alembic.sqlalchemy.org/) owns the schema (see [ADR 0008](docs/adr/0008-alembic-migrations.md)); the app never creates tables. Migrations use the same `DATABASE_URL` as the app.
+
+After changing a model:
+
+```bash
+uv run alembic revision --autogenerate -m "add shelf entries"  # writes migrations/versions/<date>-<rev>_<slug>.py
+# read the generated file and fix it: renames show up as drop + add, data is not moved
+uv run alembic upgrade head
+uv run pytest tests/test_migrations.py  # migrations produce the same schema as the models
+```
+
+A database created before migrations existed (by `create_all`, before #33) makes `upgrade head` fail with "table books already exists". Delete the file and run `uv run alembic upgrade head` again.
+
+Useful commands: `uv run alembic current`, `uv run alembic downgrade -1`, `uv run alembic upgrade head --sql` (print the SQL without running it).

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import sessionmaker
 
 from exlibris.config import Settings
-from exlibris.database import init_db
+from exlibris.database import create_db_engine
 from exlibris.routers import auth, books, health, me
 
 
@@ -13,7 +13,8 @@ from exlibris.routers import auth, books, health, me
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Read once at startup: invalid or missing settings (e.g. JWT_SECRET) stop the app here.
     settings = Settings()
-    engine = init_db(settings.database_url)
+    # The schema is applied beforehand with `alembic upgrade head` (ADR 0008).
+    engine = create_db_engine(settings.database_url)
     try:
         app.state.settings = settings
         app.state.engine = engine

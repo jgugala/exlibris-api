@@ -42,7 +42,8 @@ Registration, login returning a JWT, `GET /me`. Books stay a shared catalog; per
 - Dependency chain `get_current_user` → `get_admin`; `dependencies=[...]` on the router.
 - `response_model` hiding `password_hash`; relationships between tables.
 - Decide integer vs UUIDv7 primary keys for all tables before adding the new ones (ADR): non-enumerable ids for per-user resources vs. index size and ordering on SQLite.
-- Libraries: `pyjwt`, `pwdlib`.
+- Alembic migrations instead of `create_all`, before the first change to an existing table (ADR 0008).
+- Libraries: `pyjwt`, `pwdlib`, `alembic`.
 - Tooling: sequence diagram of the JWT login flow.
 
 ## Stage 4: Async where it pays off
@@ -71,7 +72,6 @@ Adding a book takes only an ISBN; the rest is fetched from Open Library (`https:
 
 - [ ] Custom exception handlers for domain errors (e.g. `BookNotFound`)
 - [ ] Middleware adding response time to a header
-- [ ] Alembic migrations instead of `create_all`
 - [ ] Statistics endpoint (pages read per year, average rating)
 - [ ] Docker Compose with PostgreSQL
 

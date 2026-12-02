@@ -11,20 +11,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from exlibris.config import Settings
-from exlibris.database import init_db
+from exlibris.database import create_db_engine
 from exlibris.dependencies import get_session
-from exlibris.main import lifespan
-from exlibris.models import Book, ReadingStatus
+from exlibris.main import app, lifespan
+from exlibris.models import Base, Book, ReadingStatus
 
 
 def make_book(isbn: str = "9780134685991") -> Book:
     return Book(isbn=isbn, title="Effective Java", author="Joshua Bloch")
 
 
-def test_startup_creates_books_table(client: TestClient) -> None:
-    engine = client.app.state.engine
+def test_startup_does_not_create_tables() -> None:
+    with TestClient(app) as test_client:
+        engine = test_client.app.state.engine
 
-    assert "books" in inspect(engine).get_table_names()
+        assert inspect(engine).get_table_names() == []
 
 
 def test_startup_uses_database_url_from_env(client: TestClient, tmp_path: Path) -> None:
@@ -60,6 +61,7 @@ def test_create_book_duplicate_isbn_raises_integrity_error(db_session: Session) 
         db_session.commit()
 
 
+@pytest.mark.usefixtures("schema")
 def test_get_session_yields_session_bound_to_app_database() -> None:
     # A throwaway app with the real lifespan, so no test route leaks into the main app.
     test_app = FastAPI(lifespan=lifespan)
@@ -105,7 +107,8 @@ def test_created_at_with_other_offset_is_stored_as_utc(db_session: Session) -> N
 
 
 def test_in_memory_database_is_shared_across_threads() -> None:
-    engine = init_db("sqlite://")
+    engine = create_db_engine("sqlite://")
+    Base.metadata.create_all(engine)
 
     def table_names() -> list[str]:
         return inspect(engine).get_table_names()
