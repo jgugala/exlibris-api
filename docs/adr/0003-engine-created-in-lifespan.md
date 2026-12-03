@@ -1,6 +1,6 @@
 # 0003: Database engine created in lifespan
 
-- Status: accepted
+- Status: accepted, schema creation superseded by ADR 0008
 - Date: 2026-10-28
 
 ## Context

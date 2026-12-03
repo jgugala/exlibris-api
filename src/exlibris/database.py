@@ -2,12 +2,9 @@ from typing import Any
 
 from sqlalchemy import Engine, StaticPool, create_engine
 
-# Tables are registered on Base.metadata by models/__init__.py, which imports every
-# model module; a model missing there is silently left out of create_all.
-from exlibris.models import Base
-
 
 def create_db_engine(url: str) -> Engine:
+    """Create the engine. It does not create or alter tables: Alembic owns the schema."""
     kwargs: dict[str, Any] = {}
     if url.startswith("sqlite"):
         # SQLite connections are bound to their thread by default, but sync endpoints
@@ -17,9 +14,3 @@ def create_db_engine(url: str) -> Engine:
             # Each connection to :memory: is a separate database; share a single one.
             kwargs["poolclass"] = StaticPool
     return create_engine(url, **kwargs)
-
-
-def init_db(url: str) -> Engine:
-    engine = create_db_engine(url)
-    Base.metadata.create_all(engine)
-    return engine

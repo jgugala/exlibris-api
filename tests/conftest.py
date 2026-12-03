@@ -6,8 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from exlibris.database import init_db
+from exlibris.database import create_db_engine
 from exlibris.main import app
+from exlibris.models import Base
 
 
 @pytest.fixture(autouse=True)
@@ -31,15 +32,27 @@ def jwt_secret(monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    # The context manager runs the lifespan, which creates the engine and tables.
+def schema(database_url: str) -> None:
+    """Create the tables in the test database straight from the models.
+
+    Faster than running the migrations for every test. test_migrations.py checks that
+    the migrations produce the same schema.
+    """
+    engine = create_db_engine(database_url)
+    Base.metadata.create_all(engine)
+    engine.dispose()
+
+
+@pytest.fixture
+def client(schema: None) -> Iterator[TestClient]:
+    # The context manager runs the lifespan, which creates the engine (not the tables).
     with TestClient(app) as test_client:
         yield test_client
 
 
 @pytest.fixture
-def db_session(database_url: str) -> Iterator[Session]:
-    engine = init_db(database_url)
+def db_session(schema: None, database_url: str) -> Iterator[Session]:
+    engine = create_db_engine(database_url)
     with Session(engine) as session:
         yield session
     engine.dispose()

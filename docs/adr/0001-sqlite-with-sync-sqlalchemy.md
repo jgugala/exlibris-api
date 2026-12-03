@@ -1,6 +1,6 @@
 # 0001: SQLite with synchronous SQLAlchemy until stage 4
 
-- Status: accepted
+- Status: accepted, schema creation superseded by ADR 0008
 - Date: 2026-10-22
 
 ## Context
