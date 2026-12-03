@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from exlibris.models import Book, ReadingStatus
-from exlibris.schemas import BookCreate, BookRead, BookUpdate
+from exlibris.schemas import BookCreate, BookRead, BookUpdate, ShelfEntryCreate
 
 
 def book_data(**overrides: Any) -> dict[str, Any]:
@@ -23,8 +23,7 @@ def book_data(**overrides: Any) -> dict[str, Any]:
 def test_create_book_minimal_applies_defaults() -> None:
     book = BookCreate.model_validate(book_data())
 
-    assert book.status is ReadingStatus.WANT_TO_READ
-    assert (book.pages, book.rating, book.review) == (None, None, None)
+    assert book.pages is None
 
 
 @pytest.mark.parametrize("isbn", ["0306406152", "080442957X", "9780306406157"])
@@ -51,35 +50,18 @@ def test_create_book_invalid_isbn_raises(isbn: str) -> None:
         BookCreate.model_validate(book_data(isbn=isbn))
 
 
-@pytest.mark.parametrize("rating", [0, 6])
-def test_create_book_rating_out_of_range_raises(rating: int) -> None:
-    with pytest.raises(ValidationError):
-        BookCreate.model_validate(book_data(rating=rating))
-
-
-@pytest.mark.parametrize("rating", [1, 5])
-def test_create_book_rating_bounds_pass(rating: int) -> None:
-    assert BookCreate.model_validate(book_data(rating=rating)).rating == rating
-
-
 @pytest.mark.parametrize("pages", [0, -1, 100_001, 2**63])
 def test_create_book_pages_out_of_range_raises(pages: int) -> None:
     with pytest.raises(ValidationError):
         BookCreate.model_validate(book_data(pages=pages))
 
 
-@pytest.mark.parametrize("field", ["pages", "rating"])
 @pytest.mark.parametrize("value", [True, 3.0, "3"])
-def test_create_book_non_integer_json_value_raises(field: str, value: Any) -> None:
-    payload = json.dumps(book_data(**{field: value}))
+def test_create_book_non_integer_json_pages_raises(value: Any) -> None:
+    payload = json.dumps(book_data(pages=value))
 
     with pytest.raises(ValidationError):
         BookCreate.model_validate_json(payload)
-
-
-def test_create_book_unknown_status_raises() -> None:
-    with pytest.raises(ValidationError):
-        BookCreate.model_validate(book_data(status="finished"))
 
 
 @pytest.mark.parametrize("field", ["title", "author"])
@@ -93,14 +75,11 @@ def test_create_book_strips_title_whitespace() -> None:
     assert BookCreate.model_validate(book_data(title="  Dune  ")).title == "Dune"
 
 
-@pytest.mark.parametrize("review", ["", "   ", "x" * 10_001])
-def test_create_book_invalid_review_raises(review: str) -> None:
+@pytest.mark.parametrize("field", ["status", "rating", "review"])
+def test_create_book_reading_field_raises(field: str) -> None:
+    # Moved to the shelf (#27); extra="forbid" rejects it instead of ignoring it.
     with pytest.raises(ValidationError):
-        BookCreate.model_validate(book_data(review=review))
-
-
-def test_create_book_strips_review_whitespace() -> None:
-    assert BookCreate.model_validate(book_data(review=" Great. ")).review == "Great."
+        BookCreate.model_validate(book_data(**{field: "read"}))
 
 
 @pytest.mark.parametrize("field", ["isbn", "title", "author"])
@@ -121,9 +100,9 @@ def test_create_book_unknown_field_raises() -> None:
 
 
 def test_update_book_dump_exclude_unset_contains_only_sent_fields() -> None:
-    update = BookUpdate.model_validate({"rating": 4})
+    update = BookUpdate.model_validate({"pages": 4})
 
-    assert update.model_dump(exclude_unset=True) == {"rating": 4}
+    assert update.model_dump(exclude_unset=True) == {"pages": 4}
 
 
 def test_update_book_isbn_raises() -> None:
@@ -135,14 +114,13 @@ def test_update_book_empty_payload_is_valid() -> None:
     assert BookUpdate.model_validate({}).model_dump(exclude_unset=True) == {}
 
 
-@pytest.mark.parametrize("field", ["pages", "rating", "review"])
-def test_update_book_null_clears_nullable_field(field: str) -> None:
-    update = BookUpdate.model_validate({field: None})
+def test_update_book_null_clears_pages() -> None:
+    update = BookUpdate.model_validate({"pages": None})
 
-    assert update.model_dump(exclude_unset=True) == {field: None}
+    assert update.model_dump(exclude_unset=True) == {"pages": None}
 
 
-@pytest.mark.parametrize("field", ["title", "author", "status"])
+@pytest.mark.parametrize("field", ["title", "author"])
 def test_update_book_null_for_required_field_raises(field: str) -> None:
     with pytest.raises(ValidationError):
         BookUpdate.model_validate({field: None})
@@ -150,14 +128,14 @@ def test_update_book_null_for_required_field_raises(field: str) -> None:
 
 @pytest.mark.parametrize(
     "payload",
-    [{"rating": 6}, {"pages": 0}, {"title": "  "}, {"status": "finished"}],
+    [{"pages": 0}, {"title": "  "}, {"status": "read"}, {"rating": 4}],
 )
 def test_update_book_invalid_value_raises(payload: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         BookUpdate.model_validate(payload)
 
 
-@pytest.mark.parametrize("field", ["title", "author", "status"])
+@pytest.mark.parametrize("field", ["title", "author"])
 def test_update_book_json_schema_has_no_null_default(field: str) -> None:
     schema = BookUpdate.model_json_schema()
 
@@ -175,9 +153,6 @@ def test_read_book_from_orm_object_maps_all_fields() -> None:
         title="Effective Java",
         author="Joshua Bloch",
         pages=412,
-        status=ReadingStatus.READ,
-        rating=5,
-        review="Great.",
         created_at=created_at,
     )
 
@@ -189,8 +164,63 @@ def test_read_book_from_orm_object_maps_all_fields() -> None:
         "title": "Effective Java",
         "author": "Joshua Bloch",
         "pages": 412,
-        "status": ReadingStatus.READ,
-        "rating": 5,
-        "review": "Great.",
         "created_at": created_at,
     }
+
+
+# ShelfEntryCreate
+
+
+def shelf_data(**overrides: Any) -> dict[str, Any]:
+    return {"book_id": 1} | overrides
+
+
+def test_create_shelf_entry_minimal_applies_defaults() -> None:
+    entry = ShelfEntryCreate.model_validate(shelf_data())
+
+    assert entry.status is ReadingStatus.WANT_TO_READ
+    assert (entry.rating, entry.review) == (None, None)
+
+
+@pytest.mark.parametrize("rating", [1, 5])
+def test_create_shelf_entry_rating_bounds_pass(rating: int) -> None:
+    assert ShelfEntryCreate.model_validate(shelf_data(rating=rating)).rating == rating
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"rating": 0},
+        {"rating": 6},
+        {"status": "finished"},
+        {"review": ""},
+        {"review": "   "},
+        {"review": "x" * 10_001},
+        {"book_id": 0},
+        {"book_id": 2**63},
+        {"user_id": 2},
+    ],
+)
+def test_create_shelf_entry_invalid_value_raises(overrides: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        ShelfEntryCreate.model_validate(shelf_data(**overrides))
+
+
+@pytest.mark.parametrize("field", ["book_id", "rating"])
+@pytest.mark.parametrize("value", [True, 3.0, "3"])
+def test_create_shelf_entry_non_integer_json_value_raises(field: str, value: Any) -> None:
+    payload = json.dumps(shelf_data(**{field: value}))
+
+    with pytest.raises(ValidationError):
+        ShelfEntryCreate.model_validate_json(payload)
+
+
+def test_create_shelf_entry_strips_review_whitespace() -> None:
+    entry = ShelfEntryCreate.model_validate(shelf_data(review=" Great. "))
+
+    assert entry.review == "Great."
+
+
+def test_create_shelf_entry_missing_book_id_raises() -> None:
+    with pytest.raises(ValidationError):
+        ShelfEntryCreate.model_validate({})

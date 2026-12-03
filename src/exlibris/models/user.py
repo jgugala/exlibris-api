@@ -1,7 +1,14 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from sqlalchemy import String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from exlibris.models.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from exlibris.models.shelf import ShelfEntry
 
 
 class User(TimestampMixin, Base):
@@ -18,3 +25,9 @@ class User(TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     is_admin: Mapped[bool] = mapped_column(default=False)
+
+    # passive_deletes: the database cascade removes the entries, so deleting a user
+    # through the ORM does not load them first; delete-orphan matches that behaviour.
+    shelf_entries: Mapped[list[ShelfEntry]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )

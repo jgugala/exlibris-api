@@ -14,3 +14,15 @@ class DuplicateEmailError(Exception):
     def __init__(self, email: str) -> None:
         super().__init__("Email already registered")
         self.email = email
+
+
+class DuplicateShelfEntryError(Exception):
+    def __init__(self, book_id: int) -> None:
+        super().__init__("Book already on shelf")
+        self.book_id = book_id
+
+
+class ShelfEntryNotFoundError(Exception):
+    def __init__(self, book_id: int) -> None:
+        super().__init__("Shelf entry not found")
+        self.book_id = book_id
