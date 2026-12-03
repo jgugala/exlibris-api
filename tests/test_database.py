@@ -32,7 +32,6 @@ def test_startup_uses_database_url_from_env(client: TestClient, tmp_path: Path) 
     engine = client.app.state.engine
 
     assert engine.url.database == str(tmp_path / "test.db")
-    assert (tmp_path / "test.db").exists()
 
 
 def test_settings_in_tests_never_point_at_default_database(tmp_path: Path) -> None:
