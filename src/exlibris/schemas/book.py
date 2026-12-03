@@ -1,21 +1,9 @@
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
-from exlibris.models import ReadingStatus
-
-# ISBN-10 (nine digits plus a digit or "X") or ISBN-13. Checksums are not validated.
-# [0-9] rather than \d, which also matches non-ASCII digits such as "٣".
-ISBN = Annotated[str, Field(pattern=r"^([0-9]{9}[0-9X]|[0-9]{13})$", examples=["9780306406157"])]
-# Non-blank text, stripped of surrounding whitespace. ShortText matches the String(255)
-# columns (title, author); LongText is for the review, which clients clear with null.
-ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
-LongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
-# strict: reject JSON booleans and floats (true would otherwise become 1). The upper bound
-# on pages keeps values within SQLite's 64-bit INTEGER, so they fail with 422, not 500.
-Pages = Annotated[int, Field(gt=0, le=100_000, strict=True)]
-Rating = Annotated[int, Field(ge=1, le=5, strict=True)]
+from exlibris.schemas.types import ISBN, Pages, ShortText
 
 
 class BookCreate(BaseModel):
@@ -25,9 +13,6 @@ class BookCreate(BaseModel):
     title: ShortText
     author: ShortText
     pages: Pages | None = None
-    status: ReadingStatus = ReadingStatus.WANT_TO_READ
-    rating: Rating | None = None
-    review: LongText | None = None
 
 
 def _drop_default(schema: dict[str, Any]) -> None:
@@ -44,18 +29,15 @@ class BookUpdate(BaseModel):
     """Partial update for PATCH; dump with ``exclude_unset=True``.
 
     ``isbn`` is immutable, so sending it is rejected by ``extra="forbid"``.
-    ``title``, ``author`` and ``status`` may be omitted but not set to null (the columns
-    are NOT NULL); a null ``pages``, ``rating`` or ``review`` clears the value.
+    ``title`` and ``author`` may be omitted but not set to null (the columns are
+    NOT NULL); a null ``pages`` clears the value.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     title: ShortText = Field(**_OMITTABLE)
     author: ShortText = Field(**_OMITTABLE)
-    status: ReadingStatus = Field(**_OMITTABLE)
     pages: Pages | None = None
-    rating: Rating | None = None
-    review: LongText | None = None
 
 
 class BookRead(BaseModel):
@@ -66,7 +48,4 @@ class BookRead(BaseModel):
     title: str
     author: str
     pages: int | None
-    status: ReadingStatus
-    rating: int | None
-    review: str | None
     created_at: datetime

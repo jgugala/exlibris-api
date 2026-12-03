@@ -62,7 +62,10 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    # NullPool: a short-lived command needs no connection pool.
+    # NullPool: a short-lived command needs no connection pool. A plain create_engine,
+    # not create_db_engine: foreign keys must stay off while migrating, because batch
+    # mode drops and recreates a table, and with ON DELETE CASCADE enforced, dropping
+    # books would delete every shelf entry that references it.
     engine = create_engine(DatabaseSettings().database_url, poolclass=pool.NullPool)
     with engine.connect() as connection:
         configure(connection=connection)

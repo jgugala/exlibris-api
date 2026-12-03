@@ -6,7 +6,7 @@ from typing import Annotated
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, select
+from sqlalchemy import delete, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from exlibris.config import Settings
 from exlibris.database import create_db_engine
 from exlibris.dependencies import get_session
 from exlibris.main import app, lifespan
-from exlibris.models import Base, Book, ReadingStatus
+from exlibris.models import Base, Book, ReadingStatus, ShelfEntry, User
 
 
 def make_book(isbn: str = "9780134685991") -> Book:
@@ -44,11 +44,8 @@ def test_create_book_sets_defaults(db_session: Session) -> None:
     db_session.commit()
 
     assert book.id is not None
-    assert book.status is ReadingStatus.WANT_TO_READ
     assert book.created_at is not None
     assert book.pages is None
-    assert book.rating is None
-    assert book.review is None
 
 
 def test_create_book_duplicate_isbn_raises_integrity_error(db_session: Session) -> None:
@@ -117,3 +114,53 @@ def test_in_memory_database_is_shared_across_threads() -> None:
 
     engine.dispose()
     assert "books" in names
+
+
+def add_shelf_entry(session: Session) -> ShelfEntry:
+    entry = ShelfEntry(user=User(email="ann@example.com", password_hash="x"), book=make_book())
+    session.add(entry)
+    session.commit()
+    return entry
+
+
+def test_create_shelf_entry_sets_defaults(db_session: Session) -> None:
+    entry = add_shelf_entry(db_session)
+
+    assert entry.status is ReadingStatus.WANT_TO_READ
+    assert (entry.rating, entry.review) == (None, None)
+    assert entry.created_at is not None
+
+
+def test_shelf_entry_duplicate_user_and_book_raises_integrity_error(db_session: Session) -> None:
+    entry = add_shelf_entry(db_session)
+    db_session.add(ShelfEntry(user_id=entry.user_id, book_id=entry.book_id))
+
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+
+
+def test_shelf_entry_unknown_book_raises_integrity_error(db_session: Session) -> None:
+    # Fails only because database.py turns on PRAGMA foreign_keys for SQLite.
+    entry = add_shelf_entry(db_session)
+    db_session.add(ShelfEntry(user_id=entry.user_id, book_id=999))
+
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+
+
+def test_delete_book_cascades_to_shelf_entries(db_session: Session) -> None:
+    book_id = add_shelf_entry(db_session).book_id
+    db_session.execute(delete(Book).where(Book.id == book_id))
+    db_session.commit()
+
+    assert db_session.scalars(select(ShelfEntry)).all() == []
+
+
+def test_delete_user_cascades_to_shelf_entries(db_session: Session) -> None:
+    entry = add_shelf_entry(db_session)
+    user_id, book_id = entry.user_id, entry.book_id
+    db_session.execute(delete(User).where(User.id == user_id))
+    db_session.commit()
+
+    assert db_session.scalars(select(ShelfEntry)).all() == []
+    assert db_session.scalars(select(Book)).one().id == book_id

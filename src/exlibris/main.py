@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from exlibris.config import Settings
 from exlibris.database import create_db_engine
-from exlibris.routers import auth, books, health, me
+from exlibris.routers import auth, books, health, me, shelf
 
 
 @asynccontextmanager
@@ -28,4 +28,5 @@ app = FastAPI(title="Ex Libris API", version="0.1.0", lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(me.router)
+app.include_router(shelf.router)
 app.include_router(books.router)

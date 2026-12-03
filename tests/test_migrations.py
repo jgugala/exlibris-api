@@ -8,6 +8,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import Column, Engine, Integer, MetaData, inspect, text
 
 from exlibris.database import create_db_engine
@@ -52,7 +53,12 @@ def sqlite_ddl(engine: Engine) -> dict[str, str]:
 def test_upgrade_head_creates_tables(alembic_config: Config, engine: Engine) -> None:
     command.upgrade(alembic_config, "head")
 
-    assert set(inspect(engine).get_table_names()) == {"alembic_version", "books", "users"}
+    assert set(inspect(engine).get_table_names()) == {
+        "alembic_version",
+        "books",
+        "shelf_entries",
+        "users",
+    }
 
 
 def test_upgrade_head_matches_models(alembic_config: Config, engine: Engine) -> None:
@@ -97,6 +103,31 @@ def test_downgrade_base_drops_tables(alembic_config: Config, engine: Engine) -> 
     command.downgrade(alembic_config, "base")
 
     assert set(inspect(engine).get_table_names()) == {"alembic_version"}
+
+
+def test_downgrade_one_step_restores_previous_ddl(
+    alembic_config: Config, engine: Engine, database_url: str, tmp_path: Path
+) -> None:
+    # Each downgrade must leave exactly the schema its target revision created, or the
+    # next upgrade starts from a database that no migration describes.
+    reference_url = f"sqlite:///{tmp_path / 'reference.db'}"
+    command.upgrade(alembic_config, "head")
+    previous = command_revision_before_head(alembic_config)
+    command.downgrade(alembic_config, "-1")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("DATABASE_URL", reference_url)
+        command.upgrade(alembic_config, previous)
+    reference = create_db_engine(reference_url)
+
+    assert sqlite_ddl(engine) == sqlite_ddl(reference)
+    reference.dispose()
+
+
+def command_revision_before_head(config: Config) -> str:
+    head = ScriptDirectory.from_config(config).get_current_head()
+    revision = ScriptDirectory.from_config(config).get_revision(head)
+    assert revision is not None and isinstance(revision.down_revision, str)
+    return revision.down_revision
 
 
 def test_upgrade_head_without_jwt_secret_succeeds(

@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 import exlibris.services
-from exlibris.models import Book, ReadingStatus
+from exlibris.models import Book
 from exlibris.schemas import BookCreate, BookFilters, BookUpdate
 from exlibris.services import books as books_service
 from exlibris.services.exceptions import BookNotFoundError, DuplicateIsbnError
@@ -42,7 +42,6 @@ def test_create_book_returns_book_with_id_and_defaults(db_session: Session) -> N
 
     assert book.id is not None
     assert book.isbn == "9780306406157"
-    assert book.status == ReadingStatus.WANT_TO_READ
     assert book.created_at is not None
 
 
@@ -86,27 +85,6 @@ def test_list_books_ordered_by_id(db_session: Session) -> None:
     assert [b.id for b in books_service.list_books(db_session)] == [first.id, second.id]
 
 
-def test_list_books_filters_by_status(db_session: Session) -> None:
-    books_service.create_book(db_session, book_create(isbn="9780134685991"))
-    reading = books_service.create_book(
-        db_session, book_create(isbn="9780306406157", status=ReadingStatus.READING)
-    )
-
-    result = books_service.list_books(db_session, BookFilters(status=ReadingStatus.READING))
-
-    assert [b.id for b in result] == [reading.id]
-
-
-def test_list_books_min_rating_excludes_lower_and_unrated(db_session: Session) -> None:
-    books_service.create_book(db_session, book_create(isbn="9780000000001", rating=2))
-    rated_4 = books_service.create_book(db_session, book_create(isbn="9780000000002", rating=4))
-    books_service.create_book(db_session, book_create(isbn="9780000000003"))
-
-    result = books_service.list_books(db_session, BookFilters(min_rating=3))
-
-    assert [b.id for b in result] == [rated_4.id]
-
-
 def test_list_books_author_is_case_insensitive_substring(db_session: Session) -> None:
     bloch = books_service.create_book(db_session, book_create(isbn="9780000000001"))
     books_service.create_book(db_session, book_create(isbn="9780000000002", author="Martin Fowler"))
@@ -130,29 +108,7 @@ def test_list_books_author_matches_like_wildcards_literally(
     assert [b.id for b in result] == [literal.id]
 
 
-def test_list_books_combines_filters_with_and(db_session: Session) -> None:
-    match = books_service.create_book(
-        db_session, book_create(isbn="9780000000001", status=ReadingStatus.READ, rating=5)
-    )
-    books_service.create_book(
-        db_session, book_create(isbn="9780000000002", status=ReadingStatus.READ, rating=2)
-    )
-    books_service.create_book(
-        db_session, book_create(isbn="9780000000003", status=ReadingStatus.READING, rating=5)
-    )
-    books_service.create_book(
-        db_session,
-        book_create(isbn="9780000000004", status=ReadingStatus.READ, rating=5, author="Fowler"),
-    )
-
-    result = books_service.list_books(
-        db_session, BookFilters(status=ReadingStatus.READ, min_rating=4, author="bloch")
-    )
-
-    assert [b.id for b in result] == [match.id]
-
-
-@pytest.mark.parametrize("kwargs", [{"author": ""}, {"author": "  "}, {"min_rating": 0}])
+@pytest.mark.parametrize("kwargs", [{"author": ""}, {"author": "  "}, {"author": "x" * 256}])
 def test_book_filters_invalid_values_raise_on_construction(kwargs: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         BookFilters(**kwargs)
@@ -199,11 +155,11 @@ def test_update_book_changes_sent_field_and_keeps_others(db_session: Session) ->
 
 
 def test_update_book_null_clears_nullable_field(db_session: Session) -> None:
-    created = books_service.create_book(db_session, book_create(rating=5))
+    created = books_service.create_book(db_session, book_create(pages=412))
 
-    book = books_service.update_book(db_session, created.id, BookUpdate(rating=None))
+    book = books_service.update_book(db_session, created.id, BookUpdate(pages=None))
 
-    assert book.rating is None
+    assert book.pages is None
 
 
 def test_update_book_missing_raises(db_session: Session) -> None:
