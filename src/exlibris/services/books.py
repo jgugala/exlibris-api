@@ -16,9 +16,9 @@ def create_book(session: Session, data: BookCreate) -> Book:
         session.commit()
     except IntegrityError:
         # The UNIQUE constraint on isbn is the only one that can fail here: NOT NULL
-        # columns are guaranteed by BookCreate. Relying on it instead of a pre-check
-        # SELECT also covers two concurrent requests with the same ISBN. The rollback
-        # leaves the session usable for the caller.
+        # columns are guaranteed by BookCreate, and books have no foreign keys. Relying
+        # on it instead of a pre-check SELECT also covers two concurrent requests with
+        # the same ISBN. The rollback leaves the session usable for the caller.
         session.rollback()
         raise DuplicateIsbnError(data.isbn) from None
     # Load the generated id and defaults now rather than lazily during serialization.
@@ -37,23 +37,17 @@ def list_books(
     skip: int = 0,
     limit: int | None = None,
 ) -> Sequence[Book]:
-    """Books matching all given filters, ordered by id.
+    """Books matching the given filters, ordered by id.
 
     ``limit=None`` means no limit (the API sets its own default). The stable ORDER BY is
     what keeps consecutive pages from overlapping.
     """
     query = select(Book).order_by(Book.id)
-    if filters is not None:
-        if filters.status is not None:
-            query = query.where(Book.status == filters.status)
-        if filters.min_rating is not None:
-            # A NULL rating never satisfies >=, so unrated books are excluded.
-            query = query.where(Book.rating >= filters.min_rating)
-        if filters.author is not None:
-            # On SQLite ilike becomes lower(a) LIKE lower(b), and lower() folds ASCII
-            # only: "łoś" does not match "Łoś". PostgreSQL (stage 7) handles Unicode.
-            pattern = f"%{_escape_like(filters.author)}%"
-            query = query.where(Book.author.ilike(pattern, escape="\\"))
+    if filters is not None and filters.author is not None:
+        # On SQLite ilike becomes lower(a) LIKE lower(b), and lower() folds ASCII
+        # only: "łoś" does not match "Łoś". PostgreSQL (stage 7) handles Unicode.
+        pattern = f"%{_escape_like(filters.author)}%"
+        query = query.where(Book.author.ilike(pattern, escape="\\"))
     return session.scalars(query.offset(skip).limit(limit)).all()
 
 
