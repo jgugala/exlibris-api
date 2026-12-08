@@ -6,7 +6,14 @@ import pytest
 from pydantic import ValidationError
 
 from exlibris.models import Book, ReadingStatus
-from exlibris.schemas import BookCreate, BookRead, BookUpdate, ShelfEntryCreate
+from exlibris.schemas import (
+    BookCreate,
+    BookRead,
+    BookUpdate,
+    ShelfEntryCreate,
+    ShelfEntryUpdate,
+    ShelfFilters,
+)
 
 
 def book_data(**overrides: Any) -> dict[str, Any]:
@@ -224,3 +231,53 @@ def test_create_shelf_entry_strips_review_whitespace() -> None:
 def test_create_shelf_entry_missing_book_id_raises() -> None:
     with pytest.raises(ValidationError):
         ShelfEntryCreate.model_validate({})
+
+
+# ShelfEntryUpdate
+
+
+def test_update_shelf_entry_empty_payload_is_valid() -> None:
+    assert ShelfEntryUpdate.model_validate({}).model_dump(exclude_unset=True) == {}
+
+
+@pytest.mark.parametrize("field", ["rating", "review"])
+def test_update_shelf_entry_null_clears_field(field: str) -> None:
+    update = ShelfEntryUpdate.model_validate({field: None})
+
+    assert update.model_dump(exclude_unset=True) == {field: None}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"status": None},
+        {"status": "finished"},
+        {"rating": 0},
+        {"rating": 6},
+        {"rating": 4.0},
+        {"rating": True},
+        {"review": "  "},
+        {"book_id": 1},
+        {"user_id": 1},
+    ],
+)
+def test_update_shelf_entry_invalid_payload_raises(payload: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        ShelfEntryUpdate.model_validate_json(json.dumps(payload))
+
+
+def test_update_shelf_entry_json_schema_has_no_null_default_for_status() -> None:
+    schema = ShelfEntryUpdate.model_json_schema()
+
+    assert "default" not in schema["properties"]["status"]
+
+
+# ShelfFilters
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"min_rating": 0}, {"min_rating": 6}, {"status": "finished"}, {"author": " "}]
+)
+def test_shelf_filters_invalid_value_raises(kwargs: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        ShelfFilters(**kwargs)

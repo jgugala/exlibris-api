@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from exlibris.models import Book
 from exlibris.schemas import BookCreate, BookFilters, BookUpdate
 from exlibris.services.exceptions import BookNotFoundError, DuplicateIsbnError
+from exlibris.services.query import contains_ignoring_case
 
 
 def create_book(session: Session, data: BookCreate) -> Book:
@@ -26,11 +27,6 @@ def create_book(session: Session, data: BookCreate) -> Book:
     return book
 
 
-def _escape_like(value: str) -> str:
-    """Escape LIKE wildcards so ``%`` and ``_`` in user input match literally."""
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def list_books(
     session: Session,
     filters: BookFilters | None = None,
@@ -44,10 +40,7 @@ def list_books(
     """
     query = select(Book).order_by(Book.id)
     if filters is not None and filters.author is not None:
-        # On SQLite ilike becomes lower(a) LIKE lower(b), and lower() folds ASCII
-        # only: "łoś" does not match "Łoś". PostgreSQL (stage 7) handles Unicode.
-        pattern = f"%{_escape_like(filters.author)}%"
-        query = query.where(Book.author.ilike(pattern, escape="\\"))
+        query = query.where(contains_ignoring_case(Book.author, filters.author))
     return session.scalars(query.offset(skip).limit(limit)).all()
 
 

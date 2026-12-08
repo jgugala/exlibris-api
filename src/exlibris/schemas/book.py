@@ -1,9 +1,8 @@
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from exlibris.schemas.types import ISBN, Pages, ShortText
+from exlibris.schemas.types import ISBN, OMITTABLE, Pages, ShortText
 
 
 class BookCreate(BaseModel):
@@ -13,16 +12,6 @@ class BookCreate(BaseModel):
     title: ShortText
     author: ShortText
     pages: Pages | None = None
-
-
-def _drop_default(schema: dict[str, Any]) -> None:
-    schema.pop("default", None)
-
-
-# Omittable but not nullable: the None default is not validated, so omitting the field
-# works while an explicit null fails validation. The default is hidden from the JSON
-# schema, where "default": null would contradict the non-nullable type.
-_OMITTABLE = {"default": None, "json_schema_extra": _drop_default}
 
 
 class BookUpdate(BaseModel):
@@ -35,8 +24,8 @@ class BookUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title: ShortText = Field(**_OMITTABLE)
-    author: ShortText = Field(**_OMITTABLE)
+    title: ShortText = Field(**OMITTABLE)
+    author: ShortText = Field(**OMITTABLE)
     pages: Pages | None = None
 
 
