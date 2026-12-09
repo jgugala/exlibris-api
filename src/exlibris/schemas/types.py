@@ -1,6 +1,6 @@
 """Field types shared by the book and shelf schemas."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import Field, StringConstraints
 
@@ -18,3 +18,14 @@ Rating = Annotated[int, Field(ge=1, le=5, strict=True)]
 # A primary key sent in a request body. Bounded like the BookId path parameter, so an
 # out-of-range id fails with 422 instead of overflowing SQLite's INTEGER.
 Id = Annotated[int, Field(ge=1, le=2**63 - 1, strict=True)]
+
+
+def _drop_default(schema: dict[str, Any]) -> None:
+    schema.pop("default", None)
+
+
+# Field(**OMITTABLE) for PATCH fields that may be omitted but not set to null: the None
+# default is not validated, so omitting the field works while an explicit null fails
+# validation. The default is hidden from the JSON schema, where "default": null would
+# contradict the non-nullable type.
+OMITTABLE: dict[str, Any] = {"default": None, "json_schema_extra": _drop_default}
