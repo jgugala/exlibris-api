@@ -18,40 +18,6 @@ from exlibris.services.exceptions import (
 Headers = dict[str, str]
 
 
-@pytest.fixture
-def auth(register_user: Callable[..., Any], login: Callable[..., str]) -> Callable[[str], Headers]:
-    """Register a user and return Authorization headers for them."""
-
-    def headers_for(email: str) -> Headers:
-        register_user(email=email)
-        return {"Authorization": f"Bearer {login(email=email)}"}
-
-    return headers_for
-
-
-@pytest.fixture
-def ann(auth: Callable[[str], Headers]) -> Headers:
-    return auth("ann@example.com")
-
-
-@pytest.fixture
-def bob(auth: Callable[[str], Headers]) -> Headers:
-    return auth("bob@example.com")
-
-
-@pytest.fixture
-def create_book(client: TestClient) -> Callable[..., dict[str, Any]]:
-    counter = iter(range(9780000000000, 9790000000000))
-
-    def create(**overrides: Any) -> dict[str, Any]:
-        data = {"isbn": str(next(counter)), "title": "Effective Java", "author": "Joshua Bloch"}
-        response = client.post("/books", json=data | overrides)
-        assert response.status_code == 201
-        return response.json()
-
-    return create
-
-
 def shelve(client: TestClient, headers: Headers, book_id: int, **fields: Any) -> dict[str, Any]:
     response = client.post("/me/shelf", json={"book_id": book_id} | fields, headers=headers)
     assert response.status_code == 201

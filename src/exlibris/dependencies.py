@@ -54,3 +54,11 @@ def get_current_user(
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+def get_admin(user: CurrentUserDep) -> User:
+    # Built on get_current_user, so a missing or invalid token still answers 401 first;
+    # only an authenticated non-admin gets 403.
+    if not user.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin privileges required")
+    return user
