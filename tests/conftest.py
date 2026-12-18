@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session
 from exlibris.database import create_db_engine
 from exlibris.main import app
 from exlibris.models import Base
+from exlibris.services import users as users_service
+
+Headers = dict[str, str]
 
 
 @pytest.fixture(autouse=True)
@@ -76,3 +79,51 @@ def login(client: TestClient) -> Callable[..., str]:
         return response.json()["access_token"]
 
     return log_in
+
+
+@pytest.fixture
+def auth(register_user: Callable[..., Any], login: Callable[..., str]) -> Callable[[str], Headers]:
+    """Register a user and return Authorization headers for them."""
+
+    def headers_for(email: str) -> Headers:
+        register_user(email=email)
+        return {"Authorization": f"Bearer {login(email=email)}"}
+
+    return headers_for
+
+
+@pytest.fixture
+def ann(auth: Callable[[str], Headers]) -> Headers:
+    return auth("ann@example.com")
+
+
+@pytest.fixture
+def bob(auth: Callable[[str], Headers]) -> Headers:
+    return auth("bob@example.com")
+
+
+@pytest.fixture
+def admin(auth: Callable[[str], Headers], db_session: Session) -> Headers:
+    """Headers of a user made admin the way the CLI does it: after registration."""
+    headers = auth("admin@example.com")
+    users_service.grant_admin(db_session, "admin@example.com")
+    return headers
+
+
+@pytest.fixture
+def create_book(
+    client: TestClient, auth: Callable[[str], Headers]
+) -> Callable[..., dict[str, Any]]:
+    """Add a book to the catalog through the API, as a user of its own."""
+    counter = iter(range(9780000000000, 9790000000000))
+    headers: Headers = {}
+
+    def create(**overrides: Any) -> dict[str, Any]:
+        if not headers:
+            headers.update(auth("librarian@example.com"))
+        data = {"isbn": str(next(counter)), "title": "Effective Java", "author": "Joshua Bloch"}
+        response = client.post("/books", json=data | overrides, headers=headers)
+        assert response.status_code == 201
+        return response.json()
+
+    return create

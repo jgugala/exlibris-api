@@ -26,3 +26,9 @@ class ShelfEntryNotFoundError(Exception):
     def __init__(self, book_id: int) -> None:
         super().__init__("Shelf entry not found")
         self.book_id = book_id
+
+
+class UserNotFoundError(Exception):
+    def __init__(self, email: str) -> None:
+        super().__init__(f"No user with email {email}")
+        self.email = email

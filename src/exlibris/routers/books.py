@@ -3,10 +3,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from exlibris.dependencies import SessionDep
+from exlibris.dependencies import SessionDep, get_current_user
 from exlibris.models import Book
 from exlibris.routers.params import BookId, Limit, Skip
-from exlibris.schemas import BookCreate, BookFilters, BookRead, BookUpdate
+from exlibris.schemas import BookCreate, BookFilters, BookRead
 from exlibris.services import books as books_service
 from exlibris.services.exceptions import BookNotFoundError, DuplicateIsbnError
 
@@ -21,7 +21,14 @@ def _not_found() -> HTTPException:
 
 
 # "" rather than "/" keeps the path at /books, without a trailing-slash redirect.
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=BookRead)
+# Any logged-in user may add to the catalog (ADR 0010); the handler does not use the
+# user, so the check sits in the decorator instead of a parameter.
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=BookRead,
+    dependencies=[Depends(get_current_user)],
+)
 def create_book(data: BookCreate, session: SessionDep) -> Book:
     try:
         return books_service.create_book(session, data)
@@ -47,17 +54,4 @@ def get_book(book_id: BookId, session: SessionDep) -> Book:
         raise _not_found() from None
 
 
-@router.patch("/{book_id}", response_model=BookRead)
-def update_book(book_id: BookId, data: BookUpdate, session: SessionDep) -> Book:
-    try:
-        return books_service.update_book(session, book_id, data)
-    except BookNotFoundError:
-        raise _not_found() from None
-
-
-@router.delete("/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_book(book_id: BookId, session: SessionDep) -> None:
-    try:
-        books_service.delete_book(session, book_id)
-    except BookNotFoundError:
-        raise _not_found() from None
+# Editing and deleting books moved to /admin/books (#29).

@@ -22,6 +22,16 @@ uv run fastapi dev src/exlibris/main.py
 
 Interactive API docs: http://127.0.0.1:8000/docs
 
+### Admin accounts
+
+Registration never creates admins. To make a registered user an admin (needed for `/admin` endpoints: listing users, editing and deleting catalog books), run on the server:
+
+```bash
+uv run exlibris grant-admin ann@example.com
+```
+
+See [ADR 0010](docs/adr/0010-admin-role-and-catalog-access.md) for who may change the catalog.
+
 ## Development
 
 ```bash
